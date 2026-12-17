@@ -251,7 +251,7 @@ jobs:
             TAG_NAME=$(echo "$YOUTUBE_URL" | sed -E 's|https://github.com/[^/]+/[^/]+/releases/download/([^/]+)/.*|\1|')
             ASSET_NAME=$(basename "$YOUTUBE_URL")
             ASSET_API_URL=$(curl -sL -H "Authorization: Bearer $IPA_TOKEN" \
-              "https://github.com" | \
+              "https://api.github.com/repos/$REPO_PATH/releases/tags/$TAG_NAME" | \
               jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .url')
            curl -fL --silent -H "Authorization: Bearer $IPA_TOKEN" \
              -H "Accept: application/octet-stream" "$ASSET_API_URL" -o main/YouTube.ipa
