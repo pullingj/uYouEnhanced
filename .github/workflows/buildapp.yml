@@ -242,28 +242,37 @@ jobs:
       - name: Prepare YouTube iPA
         id: prepare_youtube
         run: |
-          if [[ "$YOUTUBE_URL" == https://github.com* && -n "$IPA_TOKEN" ]]; then
-            REPO_PATH=$(echo "$YOUTUBE_URL" | sed -E 's|https://github.com/([^/]+/[^/]+)/releases/download/.*|\1|')
-            TAG_NAME=$(echo "$YOUTUBE_URL" | sed -E 's|https://github.com/[^/]+/[^/]+/releases/download/([^/]+)/.*|\1|')
+          if [[ "$YOUTUBE_URL" != http* ]]; then
+            YOUTUBE_URL="https://$YOUTUBE_URL"
+          fi
+          if [[ "$YOUTUBE_URL" == *github.com* && -n "$IPA_TOKEN" ]]; then
+            REPO_PATH=$(echo "$YOUTUBE_URL" | sed -E 's|https?://github.com/([^/]+/[^/]+)/releases/download/.*|\1|')
+            TAG_NAME=$(echo "$YOUTUBE_URL" | sed -E 's|https?://github.com/[^/]+/[^/]+/releases/download/([^/]+)/.*|\1|')
             ASSET_NAME=$(basename "$YOUTUBE_URL")
-            ASSET_API_URL=$(curl -sL -H "Authorization: Bearer $IPA_TOKEN" \
+            echo "Fetching private asset '$ASSET_NAME' from $REPO_PATH ($TAG_NAME)..."
+            ASSET_API_URL=$(curl -fsSL -H "Authorization: Bearer $IPA_TOKEN" \
               "https://api.github.com/repos/$REPO_PATH/releases/tags/$TAG_NAME" | \
               jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .url')
-           curl -fL --silent -H "Authorization: Bearer $IPA_TOKEN" \
-             -H "Accept: application/octet-stream" "$ASSET_API_URL" -o main/YouTube.ipa
+            if [ -z "$ASSET_API_URL" ] || [ "$ASSET_API_URL" = "null" ]; then
+              echo "ERROR: Could not find asset '$ASSET_NAME' in release '$TAG_NAME'"
+              exit 1
+            fi
+            curl -fsSL -H "Authorization: Bearer $IPA_TOKEN" \
+              -H "Accept: application/octet-stream" "$ASSET_API_URL" -o main/YouTube.ipa
           else
+            echo "Using standard wget (IPA_TOKEN set: $([ -n "$IPA_TOKEN" ] && echo yes || echo no))"
             wget "$YOUTUBE_URL" --quiet -O main/YouTube.ipa
-          fi          
+          fi
           cd main
           mv YouTube.ipa YouTube.zip
           unzip -q YouTube.zip
           youtube_version=$(defaults read "$(pwd)/Payload/YouTube.app/Info" CFBundleVersion)
           echo "YT_VERSION=$youtube_version" >> $GITHUB_ENV
           echo "youtube_version=${youtube_version}" >> $GITHUB_OUTPUT
-
         env:
           YOUTUBE_URL: ${{ env.URL_YT }}
           IPA_TOKEN: ${{ secrets.IPA_TOKEN }}
+
       - name: Restore FFmpegKit cache
         id: ffmpeg_cache
         uses: actions/cache/restore@v6
