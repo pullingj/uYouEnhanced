@@ -246,7 +246,18 @@ jobs:
       - name: Prepare YouTube iPA
         id: prepare_youtube
         run: |
-          wget "$YOUTUBE_URL" --quiet -O main/YouTube.ipa
+          if [[ "$YOUTUBE_URL" == https://github.com* && -n "$IPA_TOKEN" ]]; then
+            REPO_PATH=$(echo "$YOUTUBE_URL" | sed -E 's|https://github.com/([^/]+/[^/]+)/releases/download/.*|\1|')
+            TAG_NAME=$(echo "$YOUTUBE_URL" | sed -E 's|https://github.com/[^/]+/[^/]+/releases/download/([^/]+)/.*|\1|')
+            ASSET_NAME=$(basename "$YOUTUBE_URL")
+            ASSET_API_URL=$(curl -sL -H "Authorization: Bearer $IPA_TOKEN" \
+              "https://github.com" | \
+              jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .url')
+           curl -fL --silent -H "Authorization: Bearer $IPA_TOKEN" \
+             -H "Accept: application/octet-stream" "$ASSET_API_URL" -o main/YouTube.ipa
+          else
+            wget "$YOUTUBE_URL" --quiet -O main/YouTube.ipa
+          fi          
           cd main
           mv YouTube.ipa YouTube.zip
           unzip -q YouTube.zip
@@ -256,7 +267,7 @@ jobs:
 
         env:
           YOUTUBE_URL: ${{ env.URL_YT }}
-
+          IPA_TOKEN: ${{ secrets.IPA_TOKEN }}
       - name: Restore FFmpegKit cache
         id: ffmpeg_cache
         uses: actions/cache/restore@v6
